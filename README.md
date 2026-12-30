@@ -19,7 +19,7 @@ npm test -- --watchAll=false
 npm run lint
 ```
 
-`npm install` completed. Typecheck exited 0. Jest reported 11 suites and 56 tests passed. ESLint reported 0 errors and 15 `no-void` warnings.
+`npm install` completed. Typecheck exited 0. Jest reported 12 suites and 72 tests passed. ESLint reported 0 errors and 15 `no-void` warnings.
 
 To open the native app after that:
 
@@ -72,6 +72,7 @@ More detail: [docs/architecture.md](docs/architecture.md), [docs/demo.md](docs/d
 - Explain over HTTP needs `EXPLAIN_API_URL` and `EXPLAIN_API_KEY`. The default mock explainer does not.
 - Demo signer needs `DEMO_SIGNER_KEY` and talks only to `DEMO_SIGNER_RPC`.
 - ESLint still warns on `void` promise calls in the screens.
+- Token amounts are shown as raw integers. The sample does not fetch ERC-20 decimals.
 
 ## Demo
 
