@@ -8,9 +8,9 @@ flowchart LR
   Session -->|countdown approve or reject| WalletKit
   WalletKit -->|session_request| Review[Review sheet]
   WalletKit -->|session_authenticate| Review
-  Review --> Decode[src/decode]
-  Review --> Tokens[src/decode/tokens.ts]
-  Review --> Risk[src/risk]
+  Review --> Build[src/review/buildReview.ts]
+  Build --> Decode[src/decode]
+  Build --> Risk[src/risk]
   Review --> Explainer[src/explain]
   Review -->|reject or dry-run error| WalletKit
   Review --> History[Local history]
@@ -18,5 +18,5 @@ flowchart LR
 
 - Wallet side: `@reown/walletkit` + `@walletconnect/react-native-compat` (compat import is first in `index.js`).
 - One chain: Sepolia. Methods: `eth_sendTransaction`, `personal_sign`, `eth_signTypedData_v4`, `session_authenticate`.
-- Decode is viem `decodeFunctionData` on transfer/approve/increaseAllowance/decreaseAllowance, plus EIP-712 Permit.
-- Risk rules are local functions. The explainer is optional copy.
+- Decode uses viem `decodeFunctionData` for transfer, approve, increaseAllowance, decreaseAllowance, permit, and setApprovalForAll. EIP-712 review covers Permit, DAI-style `allowed`, and Permit2 amounts.
+- `buildReview` is the review-sheet model. Risk rules and the plain-language summary are local functions. The explainer is optional copy.

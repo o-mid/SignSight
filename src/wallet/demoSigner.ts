@@ -2,14 +2,10 @@ import { createWalletClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { demoSignerKey, demoSignerRpc } from '../app/env';
+import { normalizeChainId } from '../decode/chainId';
 import { parseTypedData } from '../decode/typedData';
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
-  return value as Record<string, unknown>;
-}
+import { readTransactionRequest } from '../decode/txRequest';
+import { readPersonalSignPayload } from './personalSign';
 
 function accountFromEnv() {
   const key = demoSignerKey();
@@ -17,21 +13,6 @@ function accountFromEnv() {
     throw new Error('Demo signer key is missing.');
   }
   return privateKeyToAccount(key as Hex);
-}
-
-function signPayloadHex(params: unknown): Hex | undefined {
-  if (!Array.isArray(params)) {
-    return undefined;
-  }
-  const first = params[0];
-  if (typeof first === 'string' && first.startsWith('0x')) {
-    return first as Hex;
-  }
-  const second = params[1];
-  if (typeof second === 'string' && second.startsWith('0x')) {
-    return second as Hex;
-  }
-  return undefined;
 }
 
 function signingTypes(
@@ -48,20 +29,21 @@ function signingTypes(
 }
 
 function domainChainId(value: unknown): number | undefined {
-  if (typeof value === 'number') {
-    return value;
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return undefined;
   }
-  if (typeof value === 'string') {
-    const raw = value.includes(':') ? value.split(':')[1] : value;
-    const parsed = Number.parseInt(raw ?? '', 10);
-    return Number.isFinite(parsed) ? parsed : undefined;
+  const normalized = normalizeChainId(value);
+  if (normalized === undefined) {
+    return undefined;
   }
-  return undefined;
+  const raw = normalized.includes(':') ? normalized.split(':')[1] : normalized;
+  const parsed = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 async function signTyped(params: unknown): Promise<Hex> {
   const typed = parseTypedData(params);
-  if (typed.malformed || typed.primaryType === undefined) {
+  if (typed.malformed || typed.primaryType === undefined || typed.permitBatchIncomplete) {
     throw new Error('Typed data is malformed.');
   }
   const account = accountFromEnv();
@@ -79,26 +61,34 @@ async function signTyped(params: unknown): Promise<Hex> {
   });
 }
 
+export function demoSendPayload(params: unknown): {
+  to?: Hex;
+  data?: Hex;
+  value: bigint;
+} {
+  const tx = readTransactionRequest(params);
+  if (tx.calldataMismatch) {
+    throw new Error('Transaction data and input differ.');
+  }
+  if (tx.valueUnreadable) {
+    throw new Error('Transaction value is unreadable.');
+  }
+  return {
+    to: typeof tx.to === 'string' ? (tx.to as Hex) : undefined,
+    data: typeof tx.calldata === 'string' ? (tx.calldata as Hex) : undefined,
+    value: tx.valueWei ?? 0n,
+  };
+}
+
 async function sendLocal(params: unknown): Promise<Hex> {
-  if (!Array.isArray(params) || params.length === 0) {
-    throw new Error('Transaction is missing.');
-  }
-  const tx = asRecord(params[0]);
-  if (tx === undefined) {
-    throw new Error('Transaction is missing.');
-  }
+  const payload = demoSendPayload(params);
   const account = accountFromEnv();
   const client = createWalletClient({
     account,
     chain: foundry,
     transport: http(demoSignerRpc()),
   });
-  return client.sendTransaction({
-    to: typeof tx.to === 'string' ? (tx.to as Hex) : undefined,
-    data: typeof tx.data === 'string' ? (tx.data as Hex) : undefined,
-    value:
-      typeof tx.value === 'string' || typeof tx.value === 'number' ? BigInt(tx.value) : undefined,
-  });
+  return client.sendTransaction(payload);
 }
 
 export function demoSignerConfigured(): boolean {
@@ -107,11 +97,17 @@ export function demoSignerConfigured(): boolean {
 
 export async function signDemoRequest(method: string, params: unknown): Promise<Hex> {
   if (method === 'personal_sign') {
-    const hex = signPayloadHex(params);
-    if (hex === undefined) {
+    const payload = readPersonalSignPayload(params);
+    if (payload === undefined) {
       throw new Error('Sign payload is missing.');
     }
-    return accountFromEnv().signMessage({ message: { raw: hex } });
+    if (payload.hex) {
+      return accountFromEnv().signMessage({ message: { raw: payload.hex as Hex } });
+    }
+    if (payload.text) {
+      return accountFromEnv().signMessage({ message: payload.text });
+    }
+    throw new Error('Sign payload is missing.');
   }
   if (method === 'eth_signTypedData_v4') {
     return signTyped(params);

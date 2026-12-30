@@ -1,6 +1,7 @@
 import { completeDemoSign, completeDryRun, dryRunError } from './requestActions';
 import { signDemoRequest } from './demoSigner';
 import { getWalletKit } from './walletKit';
+import { buildReview } from '../review/buildReview';
 
 jest.mock('@walletconnect/react-native-compat', () => ({}));
 jest.mock('@walletconnect/core', () => ({
@@ -38,7 +39,15 @@ describe('completeDryRun', () => {
     const respondSessionRequest = jest.fn().mockResolvedValue(undefined);
     (getWalletKit as jest.Mock).mockReturnValue({ respondSessionRequest });
 
-    await completeDryRun({ topic: 'topic-1', id: 7 });
+    const params = [{ to: '0xabc', data: '0x', value: '0xde0b6b3a7640000' }];
+    const review = buildReview({ method: 'eth_sendTransaction', params });
+    expect(review.title).toBe('Send ETH');
+    expect(review.fields).toEqual([
+      { label: 'Recipient', value: '0xabc' },
+      { label: 'Amount', value: '1 ETH' },
+    ]);
+
+    await completeDryRun({ topic: 'topic-1', id: 7 }, 'eth_sendTransaction', params);
 
     expect(respondSessionRequest).toHaveBeenCalledTimes(1);
     const arg = respondSessionRequest.mock.calls[0][0] as {
@@ -57,7 +66,7 @@ describe('completeDryRun', () => {
     expect(JSON.stringify(payload)).not.toMatch(/0x[0-9a-fA-F]{130}/);
     const respondSessionRequest = jest.fn().mockResolvedValue(undefined);
     (getWalletKit as jest.Mock).mockReturnValue({ respondSessionRequest });
-    await completeDryRun({ topic: 'topic-typed', id: 9 });
+    await completeDryRun({ topic: 'topic-typed', id: 9 }, 'eth_signTypedData_v4', []);
     expect(respondSessionRequest.mock.calls[0][0].response).toEqual(payload);
   });
 });

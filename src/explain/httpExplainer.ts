@@ -26,7 +26,7 @@ export const httpExplainer: Explainer = async (input) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(input),
-      signal: controller.signal,
+      signal: controller.signal as RequestInit['signal'],
     });
     const parsed: unknown = await response.json();
     const summary = summaryFromBody(parsed);

@@ -2,6 +2,7 @@ import { getWalletKit } from './walletKit';
 import { setState } from '../state/appState';
 import { extractSiweFromAuth } from './siwe';
 import { signDemoRequest } from './demoSigner';
+import { buildReview } from '../review/buildReview';
 
 export type SessionRequestRef = {
   topic: string;
@@ -66,7 +67,14 @@ export async function rejectSessionRequest(
   });
 }
 
-export async function completeDryRun(ref: SessionRequestRef): Promise<void> {
+export async function completeDryRun(
+  ref: SessionRequestRef,
+  method?: string,
+  params?: unknown,
+): Promise<void> {
+  if (method !== undefined) {
+    buildReview({ method, params });
+  }
   await getWalletKit().respondSessionRequest({
     topic: ref.topic,
     response: dryRunError(ref.id),
@@ -107,12 +115,19 @@ export function listenSessionAuthenticate(): void {
   });
 }
 
-export async function rejectMalformedSiwe(id: number): Promise<void> {
+export async function rejectSessionAuth(
+  id: number,
+  message = 'User rejected.',
+): Promise<void> {
   await getWalletKit().rejectSessionAuthenticate({
     id,
     reason: {
       code: 5000,
-      message: 'Malformed SIWE.',
+      message,
     },
   });
+}
+
+export async function rejectMalformedSiwe(id: number): Promise<void> {
+  await rejectSessionAuth(id, 'Malformed SIWE.');
 }

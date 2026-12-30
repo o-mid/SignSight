@@ -5,22 +5,30 @@ import { color, hit, radius, space, type } from './theme';
 type Props = {
   title: string;
   body: string;
-  onPress: () => void;
+  onPress?: () => void;
 };
 
 export function Banner({ title, body, onPress }: Props) {
+  const content = (
+    <View style={styles.wrap}>
+      <View style={styles.dot} />
+      <View style={styles.copy}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.body}>{body}</Text>
+      </View>
+      {onPress ? <Text style={styles.chevron}>›</Text> : null}
+    </View>
+  );
+
   return (
     <FadeIn>
-      <PressScale accessibilityLabel={title} accessibilityHint={body} onPress={onPress}>
-        <View style={styles.wrap}>
-          <View style={styles.dot} />
-          <View style={styles.copy}>
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.body}>{body}</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </View>
-      </PressScale>
+      {onPress ? (
+        <PressScale accessibilityLabel={title} accessibilityHint={body} onPress={onPress}>
+          {content}
+        </PressScale>
+      ) : (
+        content
+      )}
     </FadeIn>
   );
 }

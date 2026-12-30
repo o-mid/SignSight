@@ -7,7 +7,7 @@ let walletKit: IWalletKit | undefined;
 export async function initWalletKit(projectId: string): Promise<IWalletKit> {
   const core = new Core({ projectId });
   walletKit = await WalletKit.init({
-    core,
+    core: core as never,
     metadata: {
       name: 'SignSight',
       description: 'Portfolio demo wallet. See the request before you sign.',

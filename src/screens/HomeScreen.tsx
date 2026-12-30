@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootStack';
+import { walletConnectProjectId } from '../app/env';
 import { demoSignerConfigured } from '../wallet/demoSigner';
 import { loadDemoSignerEnabled } from '../wallet/demoSignerStore';
 import { loadHistory } from '../wallet/historyStore';
@@ -61,6 +62,12 @@ export default function HomeScreen({ navigation }: Props) {
           <Text style={styles.lede}>See the request before you sign.</Text>
         </View>
       </FadeIn>
+      {walletConnectProjectId().length === 0 ? (
+        <Banner
+          title="WalletConnect project id missing"
+          body="Copy .env.example to .env and set WALLETCONNECT_PROJECT_ID before pairing."
+        />
+      ) : null}
       {pendingReview ? (
         <Banner
           title="Request waiting"

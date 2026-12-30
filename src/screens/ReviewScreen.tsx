@@ -3,17 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootStack';
 import { explainRequest } from '../explain/explainRequest';
-import { decodeErc20Calldata } from '../decode/decodeCalldata';
-import { reviewTitle } from '../decode/reviewLabel';
-import { parseTypedData, typedReviewTitle } from '../decode/typedData';
-import { evaluateSigningRisk } from '../risk/evaluateSigningRisk';
-import { hexToUtf8 } from '../wallet/personalSign';
 import { isMalformedSiwe, type SiweFields } from '../wallet/siwe';
 import { appendHistory } from '../wallet/historyStore';
+import { buildReview } from '../review/buildReview';
 import {
   completeDemoSign,
   completeDryRun,
   rejectMalformedSiwe,
+  rejectSessionAuth,
   rejectSessionRequest,
 } from '../wallet/requestActions';
 import { getState, setState, subscribe } from '../state/appState';
@@ -47,39 +44,6 @@ const SIWE_LABELS: Record<keyof SiweFields, string> = {
   expiration: 'Expires',
 };
 
-function objectRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
-  return value as Record<string, unknown>;
-}
-
-function transactionFields(params: unknown): { data?: string; to?: string } {
-  if (!Array.isArray(params) || params.length === 0) {
-    return {};
-  }
-  const tx = objectRecord(params[0]);
-  return {
-    data: typeof tx?.data === 'string' ? tx.data : undefined,
-    to: typeof tx?.to === 'string' ? tx.to : undefined,
-  };
-}
-
-function signPayloadHex(params: unknown): string | undefined {
-  if (!Array.isArray(params)) {
-    return undefined;
-  }
-  const first = params[0];
-  if (typeof first === 'string' && first.startsWith('0x')) {
-    return first;
-  }
-  const second = params[1];
-  if (typeof second === 'string' && second.startsWith('0x')) {
-    return second;
-  }
-  return undefined;
-}
-
 export default function ReviewScreen({ navigation }: Props) {
   const [snapshot, setSnapshot] = useState(getState);
   const [showRaw, setShowRaw] = useState(false);
@@ -109,30 +73,25 @@ export default function ReviewScreen({ navigation }: Props) {
     }
   }, [auth, siweFields]);
 
-  const method = request?.method ?? '';
-  const tx = request ? transactionFields(request.params) : {};
-  const data = tx.data;
-  const signHex = request ? signPayloadHex(request.params) : undefined;
-  const decoded = decodeErc20Calldata(data);
-  const typed = method === 'eth_signTypedData_v4' ? parseTypedData(request?.params) : null;
-  const utf8 = signHex ? hexToUtf8(signHex) : null;
-  const risks = request
-    ? evaluateSigningRisk({
-        method,
-        chainId: request.chainId,
-        decode: decoded,
-        personalSignHex: signHex,
-        typed: typed ?? undefined,
-      }).rows
-    : [];
+  const review = auth
+    ? buildReview({
+        method: 'session_authenticate',
+        siweFields,
+      })
+    : request
+      ? buildReview({
+          method: request.method,
+          params: request.params,
+          chainId: request.chainId,
+        })
+      : null;
 
-  let summary = reviewTitle({ kind: decoded.kind, tokenAddress: tx.to });
-  if (method === 'personal_sign' && utf8) {
-    summary = utf8;
-  }
-  if (typed) {
-    summary = typedReviewTitle(typed);
-  }
+  const method = review?.method ?? '';
+  const summary = review?.title ?? 'Could not decode';
+  const risks = review?.risks ?? [];
+  const typed = review?.typed ?? null;
+  const raw = review?.raw ?? '';
+  const fields = review?.fields ?? [];
 
   async function onReject(): Promise<void> {
     if (auth && isMalformedSiwe(siweFields)) {
@@ -145,6 +104,22 @@ export default function ReviewScreen({ navigation }: Props) {
         summary: 'Malformed SIWE.',
         risks: [],
         outcome: 'malformed' as const,
+      };
+      await appendHistory(row);
+      setState({ pendingAuth: null, history: [...getState().history, row] });
+      navigation.goBack();
+      return;
+    }
+    if (auth) {
+      await rejectSessionAuth(auth.id);
+      const row = {
+        id: String(auth.id),
+        at: Date.now(),
+        method: 'session_authenticate',
+        dappUrl: auth.dappUrl,
+        summary,
+        risks: risks.map(item => item.label),
+        outcome: 'rejected' as const,
       };
       await appendHistory(row);
       setState({ pendingAuth: null, history: [...getState().history, row] });
@@ -172,7 +147,7 @@ export default function ReviewScreen({ navigation }: Props) {
   async function onExplain(): Promise<void> {
     setExplaining(true);
     const result = await explainRequest({
-      decode: { kind: decoded.kind },
+      decode: { kind: review?.decode.kind ?? 'undecoded' },
       risks,
       method: method || 'session_authenticate',
       dappUrl: request?.dappUrl ?? auth?.dappUrl ?? '',
@@ -182,10 +157,26 @@ export default function ReviewScreen({ navigation }: Props) {
   }
 
   async function onDryRun(): Promise<void> {
+    if (auth) {
+      await rejectSessionAuth(auth.id, 'Dry-run only. No signature was returned.');
+      const row = {
+        id: String(auth.id),
+        at: Date.now(),
+        method: 'session_authenticate',
+        dappUrl: auth.dappUrl,
+        summary,
+        risks: risks.map(item => item.label),
+        outcome: 'dry-run' as const,
+      };
+      await appendHistory(row);
+      setState({ pendingAuth: null, history: [...getState().history, row] });
+      navigation.goBack();
+      return;
+    }
     if (!request) {
       return;
     }
-    await completeDryRun({ topic: request.topic, id: request.id });
+    await completeDryRun({ topic: request.topic, id: request.id }, method, request.params);
     const row = {
       id: String(request.id),
       at: Date.now(),
@@ -246,7 +237,7 @@ export default function ReviewScreen({ navigation }: Props) {
               }}
             />
           ) : null}
-          {request && !snapshot.demoSignerEnabled ? (
+          {(request || auth) && !snapshot.demoSignerEnabled ? (
             <Button
               role="secondary"
               label="Dry-run"
@@ -267,6 +258,22 @@ export default function ReviewScreen({ navigation }: Props) {
           ) : null}
         </View>
       </FadeIn>
+      {review?.plainSummary ? (
+        <FadeIn delay={40}>
+          <Text style={styles.plain}>{review.plainSummary}</Text>
+        </FadeIn>
+      ) : null}
+      {fields.length > 0 ? (
+        <FadeIn delay={50}>
+          <View style={styles.card}>
+            {fields.map(field => (
+              <Text key={`${field.label}:${field.value}`} style={styles.meta}>
+                {field.label}: {field.value}
+              </Text>
+            ))}
+          </View>
+        </FadeIn>
+      ) : null}
       {auth ? (
         <FadeIn delay={60}>
           <View style={styles.card}>
@@ -322,7 +329,7 @@ export default function ReviewScreen({ navigation }: Props) {
       />
       {showRaw ? (
         <Text selectable style={styles.hex}>
-          {typed ? typed.raw : data ?? signHex ?? ''}
+          {raw}
         </Text>
       ) : null}
     </Screen>
@@ -348,6 +355,9 @@ const styles = StyleSheet.create({
   },
   meta: {
     ...type.subhead,
+  },
+  plain: {
+    ...type.body,
   },
   explain: {
     ...type.body,
