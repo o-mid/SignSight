@@ -15,4 +15,6 @@ jobs:
         with:
           node-version: '20'
       - run: npm install
-      - run: npm test -- --testPathPattern=src/
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --watchAll=false
