@@ -17,6 +17,34 @@ describe('signDemoRequest', () => {
     delete process.env.DEMO_SIGNER_KEY;
   });
 
+  it('signs the same UTF-8 personal_sign text the review shows', async () => {
+    const signature = await signDemoRequest('personal_sign', [
+      'Sign in to the demo',
+      account.address,
+    ]);
+    await expect(
+      verifyMessage({
+        address: account.address,
+        message: 'Sign in to the demo',
+        signature,
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it('refuses to sign when data and input differ', async () => {
+    await expect(
+      signDemoRequest('eth_sendTransaction', [
+        { to: USDT, data: '0xaaa', input: '0xbbb', value: '0x0' },
+      ]),
+    ).rejects.toThrow('Transaction data and input differ.');
+  });
+
+  it('refuses to sign an unreadable value', async () => {
+    await expect(
+      signDemoRequest('eth_sendTransaction', [{ to: USDT, value: '1 ETH' }]),
+    ).rejects.toThrow('Transaction value is unreadable.');
+  });
+
   it('returns a real personal_sign signature', async () => {
     const message = '0x68656c6c6f';
     const signature = await signDemoRequest('personal_sign', [message, account.address]);
