@@ -1,6 +1,9 @@
+import { encodeFunctionData } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { verifyMessage, verifyTypedData } from 'viem';
-import { signDemoRequest } from './demoSigner';
+import { erc20Abi } from '../decode/erc20Abi';
+import { buildReview } from '../review/buildReview';
+import { demoSendPayload, signDemoRequest } from './demoSigner';
 
 const USDT = '0x7169D38820dfd117C3FA1f22a697dBA58d90BA06' as const;
 const TEST_KEY = '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -43,6 +46,27 @@ describe('signDemoRequest', () => {
     await expect(
       signDemoRequest('eth_sendTransaction', [{ to: USDT, value: '1 ETH' }]),
     ).rejects.toThrow('Transaction value is unreadable.');
+  });
+
+  it('builds the same send payload the review shows when only input is set', () => {
+    const input = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: ['0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', 5n],
+    });
+    const params = [{ to: USDT, input, value: '0xde0b6b3a7640000' }];
+    const review = buildReview({ method: 'eth_sendTransaction', params });
+    const payload = demoSendPayload(params);
+    expect(payload.to).toBe(USDT);
+    expect(payload.data).toBe(input);
+    expect(payload.value).toBe(10n ** 18n);
+    expect(review.fields).toEqual(
+      expect.arrayContaining([
+        { label: 'Spender', value: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45' },
+        { label: 'Amount', value: '5' },
+        { label: 'ETH value', value: '1 ETH' },
+      ]),
+    );
   });
 
   it('returns a real personal_sign signature', async () => {

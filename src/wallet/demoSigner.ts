@@ -61,7 +61,11 @@ async function signTyped(params: unknown): Promise<Hex> {
   });
 }
 
-async function sendLocal(params: unknown): Promise<Hex> {
+export function demoSendPayload(params: unknown): {
+  to?: Hex;
+  data?: Hex;
+  value: bigint;
+} {
   const tx = readTransactionRequest(params);
   if (tx.calldataMismatch) {
     throw new Error('Transaction data and input differ.');
@@ -69,17 +73,22 @@ async function sendLocal(params: unknown): Promise<Hex> {
   if (tx.valueUnreadable) {
     throw new Error('Transaction value is unreadable.');
   }
+  return {
+    to: typeof tx.to === 'string' ? (tx.to as Hex) : undefined,
+    data: typeof tx.calldata === 'string' ? (tx.calldata as Hex) : undefined,
+    value: tx.valueWei ?? 0n,
+  };
+}
+
+async function sendLocal(params: unknown): Promise<Hex> {
+  const payload = demoSendPayload(params);
   const account = accountFromEnv();
   const client = createWalletClient({
     account,
     chain: foundry,
     transport: http(demoSignerRpc()),
   });
-  return client.sendTransaction({
-    to: typeof tx.to === 'string' ? (tx.to as Hex) : undefined,
-    data: typeof tx.calldata === 'string' ? (tx.calldata as Hex) : undefined,
-    value: tx.valueWei,
-  });
+  return client.sendTransaction(payload);
 }
 
 export function demoSignerConfigured(): boolean {
