@@ -17,6 +17,13 @@ export type TypedDataView = {
   value?: bigint;
   spender?: string;
   allowed?: boolean;
+  permitBatchIncomplete?: boolean;
+  permitEntries?: {
+    token?: string;
+    amount?: bigint;
+    expiration?: string;
+    nonce?: string;
+  }[];
 };
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -91,8 +98,51 @@ function nestedDetails(message: Record<string, unknown>): Record<string, unknown
   return asRecord(message.details);
 }
 
+function readPermitEntries(message: Record<string, unknown>): {
+  entries?: {
+    token?: string;
+    amount?: bigint;
+    expiration?: string;
+    nonce?: string;
+  }[];
+  incomplete: boolean;
+} {
+  const details = message.details;
+  if (!Array.isArray(details)) {
+    return { incomplete: true };
+  }
+  if (details.length === 0) {
+    return { incomplete: true };
+  }
+  const entries = details.map((item) => {
+    const record = asRecord(item);
+    if (record === undefined) {
+      return {};
+    }
+    return {
+      token: typeof record.token === 'string' ? record.token : undefined,
+      amount: readBigInt(record.amount),
+      expiration:
+        typeof record.expiration === 'string' || typeof record.expiration === 'number'
+          ? String(record.expiration)
+          : undefined,
+      nonce:
+        typeof record.nonce === 'string' || typeof record.nonce === 'number'
+          ? String(record.nonce)
+          : undefined,
+    };
+  });
+  const incomplete = entries.some(
+    (entry) => entry.token === undefined || entry.amount === undefined,
+  );
+  return { entries, incomplete };
+}
+
 function messageAmount(message: Record<string, unknown>): bigint | undefined {
   const details = nestedDetails(message);
+  if (Array.isArray(message.details)) {
+    return undefined;
+  }
   return (
     readBigInt(message.value) ??
     readBigInt(message.amount) ??
@@ -126,6 +176,8 @@ export function parseTypedData(params: unknown): TypedDataView {
   const chainId = normalizeChainId(
     typeof rawChain === 'number' || typeof rawChain === 'string' ? rawChain : undefined,
   );
+  const permitBatch =
+    primaryType === 'PermitBatch' ? readPermitEntries(message) : undefined;
   const malformed =
     domain === undefined ||
     types === undefined ||
@@ -152,6 +204,8 @@ export function parseTypedData(params: unknown): TypedDataView {
     value: messageAmount(message),
     spender: messageSpender(message),
     allowed: messageAllowed(message),
+    permitBatchIncomplete: permitBatch?.incomplete,
+    permitEntries: permitBatch?.entries,
   };
 }
 

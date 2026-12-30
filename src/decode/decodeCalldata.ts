@@ -1,4 +1,4 @@
-import { decodeFunctionData } from 'viem';
+import { decodeFunctionData, encodeFunctionData } from 'viem';
 import { daiPermitAbi, erc20Abi } from './erc20Abi';
 
 export type DecodeKind =
@@ -8,6 +8,7 @@ export type DecodeKind =
   | 'decrease_allowance'
   | 'set_approval_for_all'
   | 'permit'
+  | 'native_transfer'
   | 'undecoded';
 
 export type DecodeResult = {
@@ -31,6 +32,14 @@ function decodeWithAbi(
 ): DecodeResult | undefined {
   try {
     const decoded = decodeFunctionData({ abi, data });
+    const encoded = encodeFunctionData({
+      abi,
+      functionName: decoded.functionName,
+      args: decoded.args,
+    });
+    if (encoded.toLowerCase() !== data.toLowerCase()) {
+      return undefined;
+    }
 
     if (decoded.functionName === 'transfer') {
       return {

@@ -110,6 +110,124 @@ describe('buildReview eth_sendTransaction', () => {
     expect(codesOf(review)).toContain('unknown_spender');
   });
 
+  it('shows a plain ETH send with recipient and amount instead of Could not decode', () => {
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: OWNER, value: '0xde0b6b3a7640000' }],
+    });
+    expect(review.title).toBe('Send ETH');
+    expect(review.fields).toEqual([
+      { label: 'Recipient', value: OWNER },
+      { label: 'Amount', value: '1 ETH' },
+    ]);
+    expect(codesOf(review)).not.toContain('undecoded');
+  });
+
+  it('flags 1 ETH sent with ERC-20 transfer calldata', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'transfer',
+      args: [OWNER, 1_000_000n],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data, value: '1000000000000000000' }],
+    });
+    expect(review.title).toBe('Transfer USDT');
+    expect(codesOf(review)).toContain('native_value_with_calldata');
+    expect(review.plainSummary).not.toMatch(/No local risk flags/);
+    expect(review.fields).toEqual(
+      expect.arrayContaining([
+        { label: 'Token contract', value: USDT },
+        { label: 'Recipient', value: OWNER },
+        { label: 'Amount', value: '1000000' },
+        { label: 'ETH value', value: '1 ETH' },
+      ]),
+    );
+  });
+
+  it('flags an unreadable transaction value as high risk', () => {
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: OWNER, value: 'not-a-number' }],
+    });
+    expect(codesOf(review)).toContain('unreadable_value');
+    expect(review.risks.find(row => row.code === 'unreadable_value')?.severity).toBe('high');
+  });
+
+  it('shows spender, token contract, and Unlimited for an approve', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [SPENDER, maxUint256],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data }],
+    });
+    expect(review.fields).toEqual([
+      { label: 'Token contract', value: USDT },
+      { label: 'Spender', value: SPENDER },
+      { label: 'Amount', value: 'Unlimited' },
+    ]);
+  });
+
+  it('does not treat trailing calldata bytes as a full decode', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'transfer',
+      args: [OWNER, 1_000_000n],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data: `${data}deadbeef` }],
+    });
+    expect(review.title).toBe('Could not decode');
+    expect(codesOf(review)).toContain('undecoded');
+  });
+
+  it('decodes calldata from the input field', () => {
+    const input = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [SPENDER, 5n],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, input }],
+    });
+    expect(review.title).toBe('Approve USDT');
+    expect(review.fields).toEqual(
+      expect.arrayContaining([{ label: 'Spender', value: SPENDER }]),
+    );
+  });
+
+  it('marks high risk when data and input differ', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'transfer',
+      args: [OWNER, 1n],
+    });
+    const input = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [SPENDER, 1n],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data, input }],
+    });
+    expect(review.title).toBe('Could not decode');
+    expect(codesOf(review)).toContain('calldata_mismatch');
+  });
+
   it('marks unknown calldata as Could not decode with high severity', () => {
     const review = buildReview({
       method: 'eth_sendTransaction',
@@ -168,6 +286,75 @@ describe('buildReview personal_sign', () => {
 });
 
 describe('buildReview typed data', () => {
+  it('lists every PermitBatch entry or marks the request high risk', () => {
+    const listed = buildReview({
+      method: 'eth_signTypedData_v4',
+      chainId: WALLET_CHAIN_ID,
+      params: [
+        OWNER,
+        JSON.stringify({
+          types: {
+            PermitBatch: [
+              { name: 'details', type: 'PermitDetails[]' },
+              { name: 'spender', type: 'address' },
+              { name: 'sigDeadline', type: 'uint256' },
+            ],
+            PermitDetails: [
+              { name: 'token', type: 'address' },
+              { name: 'amount', type: 'uint160' },
+              { name: 'expiration', type: 'uint48' },
+              { name: 'nonce', type: 'uint48' },
+            ],
+          },
+          primaryType: 'PermitBatch',
+          domain: {
+            name: 'Permit2',
+            chainId: 11155111,
+            verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
+          },
+          message: {
+            details: [
+              { token: USDT, amount: '5', expiration: '1', nonce: '0' },
+              { token: OWNER, amount: '9', expiration: '1', nonce: '1' },
+            ],
+            spender: SPENDER,
+            sigDeadline: '1735689600',
+          },
+        }),
+      ],
+    });
+    expect(listed.fields).toEqual(
+      expect.arrayContaining([
+        { label: 'Permit 1 token', value: USDT },
+        { label: 'Permit 1 amount', value: '5' },
+        { label: 'Permit 2 token', value: OWNER },
+        { label: 'Permit 2 amount', value: '9' },
+      ]),
+    );
+
+    const incomplete = buildReview({
+      method: 'eth_signTypedData_v4',
+      chainId: WALLET_CHAIN_ID,
+      params: [
+        OWNER,
+        JSON.stringify({
+          types: {
+            PermitBatch: [{ name: 'spender', type: 'address' }],
+          },
+          primaryType: 'PermitBatch',
+          domain: {
+            name: 'Permit2',
+            chainId: 11155111,
+            verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
+          },
+          message: { spender: SPENDER },
+        }),
+      ],
+    });
+    expect(incomplete.title).toBe('Could not decode');
+    expect(codesOf(incomplete)).toContain('undecoded');
+  });
+
   it('flags a known-token Permit spender instead of showing an empty risk list', () => {
     const review = buildReview({
       method: 'eth_signTypedData_v4',

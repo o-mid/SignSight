@@ -91,6 +91,7 @@ export default function ReviewScreen({ navigation }: Props) {
   const risks = review?.risks ?? [];
   const typed = review?.typed ?? null;
   const raw = review?.raw ?? '';
+  const fields = review?.fields ?? [];
 
   async function onReject(): Promise<void> {
     if (auth && isMalformedSiwe(siweFields)) {
@@ -175,7 +176,7 @@ export default function ReviewScreen({ navigation }: Props) {
     if (!request) {
       return;
     }
-    await completeDryRun({ topic: request.topic, id: request.id });
+    await completeDryRun({ topic: request.topic, id: request.id }, method, request.params);
     const row = {
       id: String(request.id),
       at: Date.now(),
@@ -260,6 +261,17 @@ export default function ReviewScreen({ navigation }: Props) {
       {review?.plainSummary ? (
         <FadeIn delay={40}>
           <Text style={styles.plain}>{review.plainSummary}</Text>
+        </FadeIn>
+      ) : null}
+      {fields.length > 0 ? (
+        <FadeIn delay={50}>
+          <View style={styles.card}>
+            {fields.map(field => (
+              <Text key={`${field.label}:${field.value}`} style={styles.meta}>
+                {field.label}: {field.value}
+              </Text>
+            ))}
+          </View>
         </FadeIn>
       ) : null}
       {auth ? (

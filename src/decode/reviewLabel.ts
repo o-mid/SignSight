@@ -11,6 +11,9 @@ export function reviewTitle({
   if (kind === 'undecoded') {
     return 'Could not decode';
   }
+  if (kind === 'native_transfer') {
+    return 'Send ETH';
+  }
 
   const symbol = tokenAddress ? tokenSymbol(tokenAddress) : undefined;
   if (symbol && kind === 'approve') {

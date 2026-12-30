@@ -21,6 +21,9 @@ const RISK_LABELS: Record<RiskCode, string> = {
   typed_chain_mismatch: 'Typed chain mismatch',
   typed_domain_untrusted: 'Unknown verifying contract',
   permit_infinite: 'Unlimited permit',
+  native_value_with_calldata: 'ETH sent with calldata',
+  unreadable_value: 'Unreadable value',
+  calldata_mismatch: 'data and input differ',
 };
 
 const RISK_SEVERITY: Record<RiskCode, RiskSeverity> = {
@@ -33,6 +36,9 @@ const RISK_SEVERITY: Record<RiskCode, RiskSeverity> = {
   typed_chain_mismatch: 'high',
   typed_domain_untrusted: 'high',
   permit_infinite: 'high',
+  native_value_with_calldata: 'high',
+  unreadable_value: 'high',
+  calldata_mismatch: 'high',
 };
 
 function riskRow(code: RiskCode): RiskRow {
@@ -89,8 +95,20 @@ function evaluateTypedRisk(input: RiskInput): RiskResult {
   if (!isKnownVerifyingContract(typed.verifyingContract)) {
     rows.push(riskRow('typed_domain_untrusted'));
   }
+  if (typed.permitBatchIncomplete) {
+    rows.push(riskRow('undecoded'));
+  }
   if (isPermitInfinite(typed.value, typed.allowed)) {
     rows.push(riskRow('permit_infinite'));
+  }
+  if (typed.permitEntries !== undefined) {
+    for (const entry of typed.permitEntries) {
+      if (isPermitInfinite(entry.amount)) {
+        if (!rows.some((row) => row.code === 'permit_infinite')) {
+          rows.push(riskRow('permit_infinite'));
+        }
+      }
+    }
   }
   if (typed.spender !== undefined && spenderUnknown(typed.spender)) {
     rows.push(riskRow('unknown_spender'));
@@ -151,6 +169,16 @@ export function evaluateSigningRisk(input: RiskInput): RiskResult {
   const rows: RiskRow[] = [];
   const { decode } = input;
 
+  if (input.calldataMismatch) {
+    rows.push(riskRow('calldata_mismatch'));
+  }
+  if (input.nativeValueUnreadable) {
+    rows.push(riskRow('unreadable_value'));
+  }
+  if (input.nativeValueWithCalldata) {
+    rows.push(riskRow('native_value_with_calldata'));
+  }
+
   const allowance =
     decode.kind === 'approve' ||
     decode.kind === 'increase_allowance' ||
@@ -178,6 +206,13 @@ export function evaluateSigningRisk(input: RiskInput): RiskResult {
     rows.push(riskRow('undecoded'));
   }
 
+  if (
+    decode.kind === 'native_transfer' &&
+    decode.to !== undefined &&
+    decode.to.toLowerCase() === ZERO_ADDRESS
+  ) {
+    rows.push(riskRow('zero_address'));
+  }
   if (decode.kind === 'transfer' && decode.to !== undefined && decode.to.toLowerCase() === ZERO_ADDRESS) {
     rows.push(riskRow('zero_address'));
   }

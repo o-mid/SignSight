@@ -68,6 +68,10 @@ describe('decodeErc20Calldata unknown and approvals', () => {
     expect(decodeErc20Calldata('0xdeadbeef')).toEqual({ kind: 'undecoded' });
   });
 
+  it('returns undecoded when transfer calldata has trailing bytes', () => {
+    expect(decodeErc20Calldata(`${TRANSFER_1E6}deadbeef`)).toEqual({ kind: 'undecoded' });
+  });
+
   it('decodes setApprovalForAll', () => {
     const data = encodeFunctionData({
       abi: erc20Abi,
