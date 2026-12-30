@@ -69,19 +69,19 @@ const fixtures: {
     name: 'happy Permit',
     params: paramsOf(permitPayload({})),
     title: 'Permit USDT',
-    codes: [],
+    codes: ['unknown_spender'],
   },
   {
     name: 'wrong chainId',
     params: paramsOf(permitPayload({ chainId: 1 })),
     title: 'Permit USDT',
-    codes: ['typed_chain_mismatch'],
+    codes: ['typed_chain_mismatch', 'unknown_spender'],
   },
   {
     name: 'unknown verifyingContract',
     params: paramsOf(permitPayload({ verifyingContract: UNKNOWN })),
     title: 'Permit',
-    codes: ['typed_domain_untrusted'],
+    codes: ['typed_domain_untrusted', 'unknown_spender'],
   },
   {
     name: 'malformed types',

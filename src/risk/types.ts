@@ -17,16 +17,30 @@ export type RiskRow = {
   severity: RiskSeverity;
 };
 
+export type RiskDecodeKind =
+  | 'transfer'
+  | 'approve'
+  | 'increase_allowance'
+  | 'decrease_allowance'
+  | 'set_approval_for_all'
+  | 'permit'
+  | 'message'
+  | 'siwe'
+  | 'typed'
+  | 'undecoded';
+
 export type RiskInput = {
   method: string;
   chainId?: string;
   decode: {
-    kind: 'transfer' | 'approve' | 'increase_allowance' | 'decrease_allowance' | 'undecoded';
+    kind: RiskDecodeKind;
     to?: string;
     spender?: string;
     amount?: bigint;
+    approved?: boolean;
   };
   personalSignHex?: string;
+  personalSignText?: string | null;
   typed?: {
     name?: string;
     verifyingContract?: string;
@@ -35,6 +49,13 @@ export type RiskInput = {
     malformed: boolean;
     value?: bigint;
     spender?: string;
+    allowed?: boolean;
+  };
+  siwe?: {
+    domain?: string;
+    nonce?: string;
+    chain?: string;
+    malformed: boolean;
   };
 };
 

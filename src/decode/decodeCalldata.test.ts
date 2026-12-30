@@ -62,3 +62,22 @@ describe('decodeErc20Calldata approve', () => {
     });
   });
 });
+
+describe('decodeErc20Calldata unknown and approvals', () => {
+  it('returns undecoded for an unknown selector', () => {
+    expect(decodeErc20Calldata('0xdeadbeef')).toEqual({ kind: 'undecoded' });
+  });
+
+  it('decodes setApprovalForAll', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'setApprovalForAll',
+      args: ['0x2222222222222222222222222222222222222222', true],
+    });
+    expect(decodeErc20Calldata(data)).toEqual({
+      kind: 'set_approval_for_all',
+      spender: '0x2222222222222222222222222222222222222222',
+      approved: true,
+    });
+  });
+});

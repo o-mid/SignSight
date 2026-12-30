@@ -1,4 +1,4 @@
-export const WALLET_CHAIN_ID = 'eip155:11155111';
+export { WALLET_CHAIN_ID } from '../decode/chainId';
 
 export const DEMO_ADDRESS = '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B';
 

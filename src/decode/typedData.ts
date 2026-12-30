@@ -1,5 +1,8 @@
 import { maxUint256 } from 'viem';
+import { normalizeChainId } from './chainId';
 import { tokenSymbol } from './tokens';
+
+export const MAX_UINT160 = 2n ** 160n - 1n;
 
 export type TypedDataView = {
   name?: string;
@@ -13,6 +16,7 @@ export type TypedDataView = {
   malformed: boolean;
   value?: bigint;
   spender?: string;
+  allowed?: boolean;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -22,19 +26,37 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown>;
 }
 
-function payloadFromParams(params: unknown): unknown {
-  if (!Array.isArray(params) || params.length < 2) {
+function tryParseJson(value: string): unknown {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
     return undefined;
   }
-  const second = params[1];
-  if (typeof second === 'string') {
-    try {
-      return JSON.parse(second) as unknown;
-    } catch {
-      return undefined;
+}
+
+function looksLikeTypedData(value: unknown): boolean {
+  const record = asRecord(value);
+  return record !== undefined && ('domain' in record || 'types' in record || 'primaryType' in record);
+}
+
+function payloadFromParams(params: unknown): unknown {
+  if (!Array.isArray(params) || params.length === 0) {
+    return undefined;
+  }
+
+  for (const item of params) {
+    if (looksLikeTypedData(item)) {
+      return item;
+    }
+    if (typeof item === 'string') {
+      const parsed = tryParseJson(item);
+      if (looksLikeTypedData(parsed)) {
+        return parsed;
+      }
     }
   }
-  return second;
+
+  return undefined;
 }
 
 function readString(record: Record<string, unknown>, key: string): string | undefined {
@@ -46,13 +68,6 @@ function readString(record: Record<string, unknown>, key: string): string | unde
     return String(value);
   }
   return undefined;
-}
-
-function normalizeChainId(value: string | undefined): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  return value.includes(':') ? value : `eip155:${value}`;
 }
 
 function readBigInt(value: unknown): bigint | undefined {
@@ -72,13 +87,26 @@ function readBigInt(value: unknown): bigint | undefined {
   return undefined;
 }
 
+function nestedDetails(message: Record<string, unknown>): Record<string, unknown> | undefined {
+  return asRecord(message.details);
+}
+
 function messageAmount(message: Record<string, unknown>): bigint | undefined {
-  return readBigInt(message.value) ?? readBigInt(message.allowed) ?? readBigInt(message.amount);
+  const details = nestedDetails(message);
+  return (
+    readBigInt(message.value) ??
+    readBigInt(message.amount) ??
+    (details ? readBigInt(details.amount) : undefined)
+  );
 }
 
 function messageSpender(message: Record<string, unknown>): string | undefined {
   const spender = message.spender;
   return typeof spender === 'string' ? spender : undefined;
+}
+
+function messageAllowed(message: Record<string, unknown>): boolean | undefined {
+  return typeof message.allowed === 'boolean' ? message.allowed : undefined;
 }
 
 export function parseTypedData(params: unknown): TypedDataView {
@@ -94,7 +122,10 @@ export function parseTypedData(params: unknown): TypedDataView {
   const message = asRecord(record.message) ?? {};
   const name = domain ? readString(domain, 'name') : undefined;
   const verifyingContract = domain ? readString(domain, 'verifyingContract') : undefined;
-  const chainId = normalizeChainId(domain ? readString(domain, 'chainId') : undefined);
+  const rawChain = domain?.chainId;
+  const chainId = normalizeChainId(
+    typeof rawChain === 'number' || typeof rawChain === 'string' ? rawChain : undefined,
+  );
   const malformed =
     domain === undefined ||
     types === undefined ||
@@ -120,19 +151,32 @@ export function parseTypedData(params: unknown): TypedDataView {
     malformed,
     value: messageAmount(message),
     spender: messageSpender(message),
+    allowed: messageAllowed(message),
   };
+}
+
+export function isPermitLike(typed: TypedDataView): boolean {
+  if (typed.malformed || typed.primaryType === undefined) {
+    return false;
+  }
+  return (
+    typed.primaryType === 'Permit' ||
+    typed.primaryType === 'PermitSingle' ||
+    typed.primaryType === 'PermitBatch' ||
+    typed.spender !== undefined ||
+    typed.allowed !== undefined
+  );
 }
 
 export function isEip2612Permit(typed: TypedDataView): boolean {
   if (typed.malformed || typed.primaryType !== 'Permit') {
     return false;
   }
-  return (
-    typed.message.owner !== undefined &&
-    typed.message.spender !== undefined &&
-    typed.message.value !== undefined &&
-    typed.message.nonce !== undefined
-  );
+  const hasOwner = typed.message.owner !== undefined || typed.message.holder !== undefined;
+  const hasSpender = typed.message.spender !== undefined;
+  const hasAmount = typed.message.value !== undefined || typed.message.allowed !== undefined;
+  const hasNonce = typed.message.nonce !== undefined;
+  return hasOwner && hasSpender && hasAmount && hasNonce;
 }
 
 export function isKnownVerifyingContract(address: string | undefined): boolean {
@@ -142,8 +186,14 @@ export function isKnownVerifyingContract(address: string | undefined): boolean {
   return tokenSymbol(address) !== undefined;
 }
 
-export function isPermitInfinite(value: bigint | undefined): boolean {
-  return value === maxUint256;
+export function isPermitInfinite(
+  value: bigint | undefined,
+  allowed?: boolean,
+): boolean {
+  if (allowed === true) {
+    return true;
+  }
+  return value === maxUint256 || value === MAX_UINT160;
 }
 
 export function typedReviewTitle(typed: TypedDataView): string {
