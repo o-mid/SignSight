@@ -15,12 +15,16 @@ function App() {
     if (projectId.length === 0) {
       return;
     }
-    void initWalletKit(projectId).then(() => {
-      listenSessionProposals();
-      listenSessionRequests();
-      listenSessionAuthenticate();
-      void getWalletKit();
-    });
+    void initWalletKit(projectId)
+      .then(() => {
+        listenSessionProposals();
+        listenSessionRequests();
+        listenSessionAuthenticate();
+        void getWalletKit();
+      })
+      .catch(() => {
+        // Pairing stays unavailable until the next launch with a valid project id.
+      });
   }, []);
 
   return (

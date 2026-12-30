@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavigationContainer, DefaultTheme, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,6 +10,7 @@ import SessionScreen from '../screens/SessionScreen';
 import ReviewScreen from '../screens/ReviewScreen';
 import HistoryScreen from '../screens/HistoryScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import { getState, subscribe } from '../state/appState';
 import { color, hit, type } from '../ui/theme';
 
 export type RootStackParamList = {
@@ -38,6 +40,26 @@ function ScanCancel() {
   );
 }
 
+function PendingGate() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [snapshot, setSnapshot] = useState(getState);
+
+  useEffect(() => subscribe(() => setSnapshot(getState())), []);
+
+  useEffect(() => {
+    const route = navigation.getState()?.routes.slice(-1)[0]?.name;
+    if ((snapshot.pendingRequest || snapshot.pendingAuth) && route !== 'Review') {
+      navigation.navigate('Review');
+      return;
+    }
+    if (snapshot.pendingProposal && route !== 'Session' && route !== 'Review') {
+      navigation.navigate('Session');
+    }
+  }, [navigation, snapshot.pendingAuth, snapshot.pendingProposal, snapshot.pendingRequest]);
+
+  return null;
+}
+
 const navTheme = {
   ...DefaultTheme,
   colors: {
@@ -54,6 +76,7 @@ export default function RootStack() {
   return (
     <NavigationContainer theme={navTheme}>
       <StatusBar barStyle="dark-content" backgroundColor={color.bg} />
+      <PendingGate />
       <Stack.Navigator
         initialRouteName="Home"
         screenOptions={{
