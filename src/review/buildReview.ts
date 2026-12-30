@@ -108,6 +108,9 @@ function transactionFields(input: {
 function typedFields(typed: TypedDataView): ReviewField[] {
   const fields: ReviewField[] = [];
   pushField(fields, 'Verifying contract', typed.verifyingContract);
+  if (typed.primaryType === 'Permit') {
+    pushField(fields, 'Token contract', typed.verifyingContract);
+  }
   pushField(fields, 'Spender', typed.spender);
   if (typed.permitEntries !== undefined) {
     typed.permitEntries.forEach((entry, index) => {

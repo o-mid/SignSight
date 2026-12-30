@@ -124,6 +124,20 @@ describe('buildReview eth_sendTransaction', () => {
     expect(codesOf(review)).not.toContain('undecoded');
   });
 
+  it('shows recipient and amount when a plain ETH send has empty data', () => {
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: OWNER, data: '0x', value: '0xde0b6b3a7640000' }],
+    });
+    expect(review.title).toBe('Send ETH');
+    expect(review.fields).toEqual([
+      { label: 'Recipient', value: OWNER },
+      { label: 'Amount', value: '1 ETH' },
+    ]);
+    expect(codesOf(review)).not.toContain('undecoded');
+  });
+
   it('flags 1 ETH sent with ERC-20 transfer calldata', () => {
     const data = encodeFunctionData({
       abi: erc20Abi,
@@ -172,6 +186,83 @@ describe('buildReview eth_sendTransaction', () => {
     expect(review.fields).toEqual([
       { label: 'Token contract', value: USDT },
       { label: 'Spender', value: SPENDER },
+      { label: 'Amount', value: 'Unlimited' },
+    ]);
+  });
+
+  it('shows spender, token contract, and amount for allowance changes', () => {
+    const increase = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'increaseAllowance',
+      args: [SPENDER, 7n],
+    });
+    const decrease = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'decreaseAllowance',
+      args: [SPENDER, 3n],
+    });
+    const increaseReview = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data: increase }],
+    });
+    const decreaseReview = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data: decrease }],
+    });
+    expect(increaseReview.fields).toEqual([
+      { label: 'Token contract', value: USDT },
+      { label: 'Spender', value: SPENDER },
+      { label: 'Amount', value: '7' },
+    ]);
+    expect(decreaseReview.fields).toEqual([
+      { label: 'Token contract', value: USDT },
+      { label: 'Spender', value: SPENDER },
+      { label: 'Amount', value: '3' },
+    ]);
+  });
+
+  it('shows spender, token contract, and amount for permit calldata', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'permit',
+      args: [
+        OWNER,
+        SPENDER,
+        11n,
+        1735689600n,
+        27,
+        `0x${'11'.repeat(32)}`,
+        `0x${'22'.repeat(32)}`,
+      ],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data }],
+    });
+    expect(review.fields).toEqual([
+      { label: 'Token contract', value: USDT },
+      { label: 'Spender', value: SPENDER },
+      { label: 'Amount', value: '11' },
+    ]);
+  });
+
+  it('shows operator, token contract, and Unlimited for setApprovalForAll', () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'setApprovalForAll',
+      args: [SPENDER, true],
+    });
+    const review = buildReview({
+      method: 'eth_sendTransaction',
+      chainId: WALLET_CHAIN_ID,
+      params: [{ to: USDT, data }],
+    });
+    expect(review.fields).toEqual([
+      { label: 'Token contract', value: USDT },
+      { label: 'Operator', value: SPENDER },
       { label: 'Amount', value: 'Unlimited' },
     ]);
   });
@@ -363,6 +454,13 @@ describe('buildReview typed data', () => {
     });
     expect(review.title).toBe('Permit USDT');
     expect(codesOf(review)).toContain('unknown_spender');
+    expect(review.fields).toEqual(
+      expect.arrayContaining([
+        { label: 'Token contract', value: USDT },
+        { label: 'Spender', value: SPENDER },
+        { label: 'Amount', value: '1' },
+      ]),
+    );
   });
 
   it('parses typed data when the payload is the first param', () => {
