@@ -107,12 +107,19 @@ export function listenSessionAuthenticate(): void {
   });
 }
 
-export async function rejectMalformedSiwe(id: number): Promise<void> {
+export async function rejectSessionAuth(
+  id: number,
+  message = 'User rejected.',
+): Promise<void> {
   await getWalletKit().rejectSessionAuthenticate({
     id,
     reason: {
       code: 5000,
-      message: 'Malformed SIWE.',
+      message,
     },
   });
+}
+
+export async function rejectMalformedSiwe(id: number): Promise<void> {
+  await rejectSessionAuth(id, 'Malformed SIWE.');
 }

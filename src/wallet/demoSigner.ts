@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { demoSignerKey, demoSignerRpc } from '../app/env';
 import { parseTypedData } from '../decode/typedData';
+import { readPersonalSignPayload } from './personalSign';
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (typeof value !== 'object' || value === null) {
@@ -20,16 +21,9 @@ function accountFromEnv() {
 }
 
 function signPayloadHex(params: unknown): Hex | undefined {
-  if (!Array.isArray(params)) {
-    return undefined;
-  }
-  const first = params[0];
-  if (typeof first === 'string' && first.startsWith('0x')) {
-    return first as Hex;
-  }
-  const second = params[1];
-  if (typeof second === 'string' && second.startsWith('0x')) {
-    return second as Hex;
+  const payload = readPersonalSignPayload(params);
+  if (payload?.hex) {
+    return payload.hex as Hex;
   }
   return undefined;
 }
