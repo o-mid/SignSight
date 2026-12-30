@@ -19,7 +19,7 @@ npm test -- --watchAll=false
 npm run lint
 ```
 
-`npm install` completed. Typecheck exited 0. Jest reported 12 suites and 72 tests passed. ESLint reported 0 errors and 15 `no-void` warnings.
+`npm install` completed. Typecheck exited 0. Jest reported 12 suites and 77 tests passed. ESLint reported 0 errors and 15 `no-void` warnings.
 
 To open the native app after that:
 
