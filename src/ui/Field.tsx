@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { color, hit, radius, space, type } from './theme';
+import { color, radius, space, type } from './theme';
 
 type Props = {
   label: string;

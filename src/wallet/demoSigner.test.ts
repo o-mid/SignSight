@@ -2,7 +2,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { verifyMessage, verifyTypedData } from 'viem';
 import { signDemoRequest } from './demoSigner';
 
-const USDT = '0x7169D38820dfd117C3FA1f22a697dBA58d90BA06';
+const USDT = '0x7169D38820dfd117C3FA1f22a697dBA58d90BA06' as const;
 const TEST_KEY = '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 describe('signDemoRequest', () => {
@@ -73,6 +73,7 @@ describe('signDemoRequest', () => {
     await expect(
       verifyTypedData({
         ...payload,
+        primaryType: 'Permit' as const,
         address: account.address,
         signature,
       }),
